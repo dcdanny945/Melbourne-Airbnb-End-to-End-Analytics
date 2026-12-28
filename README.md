@@ -1,30 +1,65 @@
-# Melbourne Airbnb — End-to-End Analytics
+# Melbourne Airbnb: End-to-End Analytics
 
-An end-to-end data engineering and analytics project using **Microsoft Fabric, PySpark and Delta Lake** to transform Airbnb data into a business-ready Snowflake Schema.
+An end-to-end analytics project that uses **Microsoft Fabric, PySpark and Delta Lake** to turn raw Airbnb data into a validated Snowflake Schema and dashboard-ready datasets.
 
-**Status:** ETL and data modelling completed | Dashboard and ML planned
+> [!IMPORTANT]
+> **This project analyses a single snapshot, not live data.** Inside Airbnb collected the listings on 17 and 18 September 2026. The results show how Melbourne's Airbnb market was advertised at that time. They do not show trends, confirmed bookings or current conditions.
+
+**Status:** ETL, data modelling and dashboard datasets completed | Dashboard in progress | Host segmentation planned
 
 ## 1. Business Problem
 
-Based on the September 2026 Airbnb snapshot, how do **listing supply, room-type distribution, indicative nightly prices and advertised availability** over the following 90 days vary across Melbourne's local government areas (LGAs)?
+**Scenario (hypothetical):** A property management company looks after Airbnb homes for hosts and wants more clients in Melbourne. The snapshot contains thousands of hosts, so its sales team cannot contact everyone.
 
-## 2. Dataset Overview
+**Business question:** Which local government areas (LGAs) and which types of hosts should the company approach first?
 
-**Source:** Inside Airbnb — Melbourne, September 2026
+| What the company needs to know | How the project measures it |
+|---|---|
+| Where are the most potential clients? | Number of target listings |
+| How much do similar homes charge? | Median nightly price for homes that sleep 3 to 4 guests |
+| Where are there more open nights to fill? | Advertised availability over 90 days |
+| How strong is the competition? | Share of entire homes run by large hosts |
+
+**Definitions used in this project:**
+
+- **Bookable listing:** a listing with a valid price quote at the time of the snapshot.
+- **Target listing:** a bookable entire home whose host has one to five listings.
+- **Large host:** a host with more than 20 listings, used as a proxy for professional operators.
+
+## 2. What a Snapshot Can and Cannot Show
+
+| This snapshot can show | It cannot show |
+|---|---|
+| How LGAs, room types and hosts compared in September 2026 | Growth, decline or seasonal trends |
+| Which of the next 90 nights were advertised as available | Confirmed bookings, occupancy or revenue |
+| One indicative price quote per listing | Daily prices or price changes |
+| How many listings each host had | Who the guests were or what they spent |
+
+- **Reading the 90-day window:** Nights close to the snapshot had already had more time to be booked, so availability is expected to rise across the window. This mainly reflects booking lead time, not a seasonal trend.
+- **Reading high availability:** It means that more open nights were advertised. It does not prove that demand was low.
+- **Using the results:** Any shortlist from this snapshot is a starting point. It should be checked against newer data before the company contacts any hosts.
+
+## 3. Dataset
+
+**Source:** [Inside Airbnb](https://insideairbnb.com/get-the-data/), Melbourne release dated 16 September 2026, licensed under CC BY 4.0.
 
 | Metric | Result |
 |---|---:|
-| Unique Listings | 25,715 |
+| Listings collected | 17 and 18 September 2026 |
+| Availability window | 18 September to 16 December 2026 (90 days) |
+| Unique listings | 25,715 |
+| Bookable listings (valid price quote) | 19,004 (73.90%) |
 | LGAs | 30 |
-| Analysis Period | 18 Sep – 16 Dec 2026 |
-| Calendar Records | 2,314,350 |
-| Valid Price Quotes | 19,004 (73.90%) |
+| Listing-date records | 2,314,350 |
 
-## 3. Data Architecture
+- **Listings without a quote:** 92% of them had no available night in the next 365 days. Availability is therefore reported for bookable listings only.
+- **Coverage:** Mornington Peninsula is not included because Inside Airbnb publishes it as a separate dataset.
+
+## 4. Data Architecture
 
 The project follows a **Medallion Architecture**:
 
-- **Bronze:** Ingest raw Airbnb CSV files.
+- **Bronze:** Store the raw Listings and Neighbourhoods data. Calendar data moves straight from the raw CSV to Silver.
 - **Silver:** Clean, standardise and validate data.
 - **Gold:** Build Fact and Dimension tables for analysis.
 
@@ -49,49 +84,42 @@ NB03 runs independently, while NB04 starts after the required Silver ETL activit
 
 **Relationships:** `dim_neighbourhood → dim_listing → fact_availability ← dim_date`
 
-The Date Dimension includes weekend and Victorian public holiday indicators.
-
 ![Gold Snowflake Schema](screenshots/SnowFlake_Schema.png)
 
-## 4. Engineering Highlights
+## 5. Engineering Highlights
 
 - **CSV Parsing:** Fixed embedded line-break issues that initially produced 46,525 incorrectly parsed records.
-- **Data Quality:** Validated unique IDs, complete 90-day coverage and Fact–Dimension relationships.
-- **Date Selection:** Used the latest Listings snapshot (18 September) to avoid 21,360 missing Listing-Date records in the earlier window.
+- **Data Quality:** Validated unique IDs, complete 90-day coverage and Fact-to-Dimension relationships.
+- **Date Selection:** Started the window on 18 September, the latest collection date, to avoid 21,360 missing listing-date records.
 - **Surrogate Keys:** Preserved existing Neighbourhood IDs using Delta MERGE.
 
 **Validation Result:** 0 duplicate Fact Keys, 0 unmatched dimension keys and complete coverage for all 25,715 listings.
 
-## 5. Project Notebooks
+## 6. Project Notebooks
 
 | Notebook | Purpose |
 |---|---|
-| NB01 — Calendar ETL | Availability cleaning and 90-day validation |
-| NB02 — Listings ETL | CSV ingestion, cleaning and pricing fields |
-| NB03 — Neighbourhoods ETL | LGA standardisation |
-| NB04 — Gold Snowflake | Dimension and Fact Table modelling |
-| NB05 — Dashboard Export | Reporting datasets and CSV/Parquet backups |
+| NB01: Calendar ETL | Availability cleaning and 90-day validation |
+| NB02: Listings ETL | CSV ingestion, cleaning and pricing fields |
+| NB03: Neighbourhoods ETL | LGA standardisation |
+| NB04: Gold Snowflake | Dimension and Fact Table modelling |
+| NB05: Dashboard Export | Dashboard datasets and CSV/Parquet backups |
 
-## 6. Dashboard Data & Limitations
+See the [data dictionary](docs/data_dictionary.md) for field definitions and the [CSV parsing notes](docs/csv_parsing_debugging.md) for the parsing fix.
 
-NB05 exports:
+## 7. Dashboard Datasets
 
-| Dataset | Rows |
-|---|---:|
-| `airbnb_listing_summary.csv` | 25,715 |
-| `airbnb_daily_availability.csv` | 7,470 |
+| Dataset | Grain | Rows |
+|---|---|---:|
+| `airbnb_listing_summary.csv` | One row per listing | 25,715 |
+| `airbnb_daily_availability.csv` | One row per date, LGA, room type and quote status | 13,590 |
 
-**Advertised Availability Rate:**
+**Advertised Availability Rate:** `SUM(available_listing_days) / SUM(total_listing_days)`, filtered to `has_valid_quote = 1`.
 
-`SUM(available_listing_days) / SUM(total_listing_days)`
+## 8. Next Steps
 
-**Limitations:** Advertised availability is not confirmed occupancy or demand. Price quotes are indicative, cover 73.90% of listings and do not represent daily transaction prices. Results reflect a single September 2026 snapshot.
-
-## 7. Next Steps
-
-**Looker Studio Dashboard:** Visualise listing supply, room types, pricing and advertised availability across LGAs.
-
-**Machine Learning:** Explore unsupervised clustering to identify Airbnb listing segments or supervised learning to predict indicative listing prices based on property and geographic features.
+- **Interactive dashboard:** Build a Data Studio (formerly Looker Studio) dashboard that answers the four questions in Section 1. Every page will show the snapshot date. Key findings will be added here once the dashboard is complete.
+- **Host segmentation:** Use unsupervised clustering to group similar hosts, so that the company can adapt its approach to each group.
 
 ---
 
