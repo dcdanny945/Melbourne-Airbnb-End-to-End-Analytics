@@ -18,9 +18,9 @@ An end-to-end analytics project that uses **Microsoft Fabric, PySpark and Delta 
 | What the company needs to know | How the project measures it | Dashboard chart |
 |---|---|---|
 | Where are the most potential clients? | Number of target listings | Map and treemap |
-| How much do similar homes charge? | Median nightly price for homes that sleep 3 to 4 guests | Bar chart |
+| How much do similar homes charge across different LGAs? | Median nightly price for homes that sleep 3 to 4 guests | Bar chart |
 | Where are there more open nights to fill? | Advertised availability over 90 days | Bubble chart |
-| How strong is the competition? | Share of entire homes run by large hosts | 100% stacked bar chart |
+| How strong is the competition in each LGA? | Share of entire homes run by large hosts | 100% stacked bar chart |
 
 **Definitions used in this project:**
 
